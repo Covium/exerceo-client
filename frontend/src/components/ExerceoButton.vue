@@ -5,10 +5,19 @@
     :disabled="disabled || casting"
     @click="cast"
   >
-    <span class="font-display relative z-10 text-5xl md:text-6xl">
+    <img
+      :src="exerceoMark"
+      alt=""
+      class="pointer-events-none absolute top-1/2 left-1/2 w-9/10 -translate-1/2 opacity-25"
+    />
+    <span
+      class="font-display text-shadow-ebony-950 relative z-10 text-5xl text-shadow-md md:text-6xl"
+    >
       {{ label }}
     </span>
-    <p class="text-vanilla-100 text-center text-sm">
+    <p
+      class="text-vanilla-100 text-shadow-ebony-950 relative z-10 text-center text-sm text-shadow-md"
+    >
       {{ $t('exerceo-hint') }}
     </p>
     <span
@@ -21,6 +30,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useFluent } from 'fluent-vue';
+import exerceoMark from '@/assets/exerceo-mark.png';
 
 const props = defineProps<{
   disabled?: boolean;
