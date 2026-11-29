@@ -35,18 +35,8 @@
       </span>
     </p>
 
-    <p
-      v-if="dashboard.spell"
-      class="border-gold-400 bg-gold-500/10 border px-4 py-3"
-    >
-      {{ $t(dashboard.spell) }}
-    </p>
-
     <div class="mb-12 flex flex-col items-center">
-      <ExerceoButton
-        :disabled="Boolean(dashboard.data?.today.workedOut)"
-        @cast="onCast"
-      />
+      <ExerceoButton :spell="workoutSpell" @cast="dashboard.markToday()" />
     </div>
 
     <WeekProgress
@@ -103,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onBeforeMount } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useFluent } from 'fluent-vue';
 import ExerceoButton from '@/components/ExerceoButton.vue';
@@ -130,6 +120,21 @@ const auth = useAuthStore();
 const dashboard = useDashboardStore();
 const preferences = usePreferencesStore();
 const { unitSystem } = storeToRefs(preferences);
+
+const workoutSpell = computed(() => {
+  const data = dashboard.data;
+  if (!data?.today.workedOut) {
+    return null;
+  }
+
+  const earlierWorkouts = data.week.days.filter(
+    (day) => day.workedOut && day.date < data.today.date,
+  ).length;
+  if (earlierWorkouts + 1 === data.week.target) {
+    return 'spell-goal';
+  }
+  return data.streak.daily > 1 ? 'spell-streak' : 'exerceo-done';
+});
 
 const weightUnit = computed(() => unitForType('weight', unitSystem.value));
 
@@ -199,11 +204,7 @@ function formatNumber(value: number | null | undefined): string | null {
   return value.toLocaleString();
 }
 
-async function onCast(): Promise<void> {
-  await dashboard.markToday();
-}
-
-onMounted(() => {
+onBeforeMount(() => {
   void dashboard.refresh();
 });
 </script>

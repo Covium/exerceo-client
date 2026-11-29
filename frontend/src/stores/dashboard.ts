@@ -54,7 +54,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const healthErrorDetail = ref<string | null>(null);
   const lastHealthSyncAt = ref<string | null>(null);
   const syncing = ref(false);
-  const spell = ref<string | null>(null);
 
   function paintFromCache(): void {
     const auth = useAuthStore();
@@ -128,7 +127,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
     if (!user) {
       return;
     }
-    const before = data.value;
     const today = todayIso();
     const cache = loadCache(user.id);
     markActivityDay(cache, today, durationMinutes);
@@ -140,19 +138,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
       durationMinutes,
     });
     paintFromCache();
-    const after = data.value;
-    if (after) {
-      if (
-        after.week.qualifyingDays >= after.week.target &&
-        (before?.week.qualifyingDays ?? 0) < after.week.target
-      ) {
-        spell.value = 'spell-goal';
-      } else if ((after.streak.weekly ?? 0) > (before?.streak.weekly ?? 0)) {
-        spell.value = 'spell-streak';
-      } else {
-        spell.value = 'exerceo-done';
-      }
-    }
     if (isReachable() && !browserOffline()) {
       try {
         await flushOutbox(user.id);
@@ -332,10 +317,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
     rememberHealthSync(userId);
   }
 
-  function clearSpell(): void {
-    spell.value = null;
-  }
-
   return {
     data,
     loading,
@@ -346,7 +327,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
     healthErrorDetail,
     lastHealthSyncAt,
     syncing,
-    spell,
     paintFromCache,
     applySyncEvent,
     refresh,
@@ -354,6 +334,5 @@ export const useDashboardStore = defineStore('dashboard', () => {
     promptHealthAccessOnce,
     connectHealth,
     syncHealth,
-    clearSpell,
   };
 });

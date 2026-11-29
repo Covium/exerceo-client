@@ -64,9 +64,13 @@ streak-days = { $count ->
 }
 
 exerceo-button = Exerceo!
-exerceo-casting = Incendio!
+    .hint = Mark a workout for today
 exerceo-done = Accio!
-exerceo-hint = Mark a workout for today
+    .hint = Workout marked for today.
+spell-streak = Incendio!
+    .hint = Your streak continues.
+spell-goal = Accio!
+    .hint = Goal reached.
 
 card-minutes = { $value } min
 card-percent = { $value }%
@@ -130,6 +134,3 @@ error-generic = Something went wrong.
 error-network = Could not reach the server.
 offline-toast-sync = Tracking continues here and will sync when the server is back.
 group-stats-offline = Group statistics need a server connection.
-
-spell-streak = Incendio! Your streak continues.
-spell-goal = Accio! Goal reached.
