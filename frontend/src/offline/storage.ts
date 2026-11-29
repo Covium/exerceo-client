@@ -11,7 +11,7 @@ export const SESSION_KEY = 'exerceo.session';
 const CACHE_PREFIX = 'exerceo.cache.';
 const OUTBOX_PREFIX = 'exerceo.outbox.';
 const HEALTH_ASKED_KEY = 'exerceo.healthAsked';
-const HEALTH_BACKGROUND_ASKED_KEY = 'exerceo.healthBackgroundAsked';
+const HEALTH_BACKGROUND_ASKED_KEY = 'exerceo.healthBackgroundPrompted';
 const HEALTH_LAST_SYNC_PREFIX = 'exerceo.healthLastSync.';
 
 export type UserCache = {

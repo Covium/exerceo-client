@@ -2,6 +2,7 @@ package com.exerceo.app
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -18,6 +19,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.webkit.WebViewAssetLoader
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,14 +33,12 @@ class MainActivity : ComponentActivity() {
     private val scope = CoroutineScope(Dispatchers.Main + job)
     private lateinit var webView: WebView
     private var healthManager: HealthConnectManager? = null
-    private var permissionWaiter: CompletableDeferred<Boolean>? = null
+    private var permissionWaiter: CompletableDeferred<Unit>? = null
 
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
-    ) { granted ->
-        val manager = healthManager
-        permissionWaiter?.complete(manager != null && granted.containsAll(manager.dataPermissions))
-        permissionWaiter = null
+    ) {
+        permissionWaiter?.complete(Unit)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -89,30 +89,65 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    fun availabilityJson(): String {
+    suspend fun availabilityJson(): String {
         val status = when (HealthConnectClient.getSdkStatus(this)) {
             HealthConnectClient.SDK_AVAILABLE -> "available"
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> "install"
             else -> "unavailable"
         }
-        return JSONObject().put("status", status).toString()
+        val result = JSONObject().put("status", status)
+        if (status != "available") {
+            return result.toString()
+        }
+        try {
+            if (healthManager == null) {
+                prepareHealthConnect()
+            }
+            val manager = healthManager
+            if (manager != null) {
+                val access = manager.backgroundReadAccess(manager.grantedPermissions())
+                result.put("backgroundAccess", access.value)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w("Exerceo", "[FIX] Could not check Health Connect background access", error)
+        }
+        return result.toString()
     }
 
-    suspend fun requestHealthPermissions(): String {
+    suspend fun requestHealthPermissions(includeBackground: Boolean): String {
         val manager = healthManager
             ?: run {
                 prepareHealthConnect()
                 healthManager
             }
-            ?: return JSONObject().put("granted", false).toString()
-        if (manager.hasRequestedPermissions()) {
-            return JSONObject().put("granted", true).toString()
+            ?: return JSONObject()
+                .put("granted", false)
+                .put("backgroundAccess", BackgroundReadAccess.UNAVAILABLE.value)
+                .toString()
+        var granted = manager.grantedPermissions()
+        val missing = manager.missingPermissions(granted, includeBackground)
+        if (missing.isNotEmpty()) {
+            val pending = permissionWaiter
+            if (pending != null) {
+                pending.await()
+            } else {
+                val waiter = CompletableDeferred<Unit>()
+                permissionWaiter = waiter
+                try {
+                    permissionLauncher.launch(missing)
+                    waiter.await()
+                } finally {
+                    permissionWaiter = null
+                }
+            }
+            granted = manager.grantedPermissions()
         }
-        val waiter = CompletableDeferred<Boolean>()
-        permissionWaiter = waiter
-        permissionLauncher.launch(manager.permissions)
-        val granted = waiter.await()
-        return JSONObject().put("granted", granted).toString()
+        return JSONObject()
+            .put("granted", granted.containsAll(manager.dataPermissions))
+            .put("backgroundAccess", manager.backgroundReadAccess(granted).value)
+            .toString()
     }
 
     fun setNativeSession(token: String, apiBase: String): String {

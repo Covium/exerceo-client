@@ -12,6 +12,7 @@ import {
   isHealthBridgeAvailable,
   readHealthRange,
   requestHealthPermissions,
+  type BackgroundReadAccess,
   type HealthAvailability,
 } from '@/bridge/health';
 import {
@@ -50,6 +51,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const error = ref<string | null>(null);
   const errorDetail = ref<string | null>(null);
   const healthStatus = ref<HealthAvailability>('unavailable');
+  const healthBackgroundAccess = ref<BackgroundReadAccess>();
   const healthError = ref<string | null>(null);
   const healthErrorDetail = ref<string | null>(null);
   const lastHealthSyncAt = ref<string | null>(null);
@@ -68,16 +70,18 @@ export const useDashboardStore = defineStore('dashboard', () => {
     lastHealthSyncAt.value = loadHealthLastSync(user.id);
   }
 
+  async function refreshHealthAccess(): Promise<void> {
+    const result = await getHealthAvailability();
+    healthStatus.value = result.status;
+    healthBackgroundAccess.value = result.backgroundAccess;
+  }
+
   async function refresh(): Promise<void> {
     loading.value = true;
     error.value = null;
     errorDetail.value = null;
     paintFromCache();
-    if (isHealthBridgeAvailable()) {
-      healthStatus.value = await getHealthAvailability();
-    } else {
-      healthStatus.value = 'unavailable';
-    }
+    await refreshHealthAccess();
 
     const auth = useAuthStore();
     const user = auth.user ?? loadSession();
@@ -154,22 +158,18 @@ export const useDashboardStore = defineStore('dashboard', () => {
     if (!isHealthBridgeAvailable()) {
       return;
     }
-    try {
-      healthStatus.value = await getHealthAvailability();
-    } catch {
-      healthStatus.value = 'unavailable';
-      return;
-    }
+    await refreshHealthAccess();
+    const askForBackground =
+      healthBackgroundAccess.value === 'not-granted' &&
+      !loadHealthBackgroundAsked();
     if (
       healthStatus.value !== 'available' ||
-      (loadHealthAsked() && loadHealthBackgroundAsked())
+      (loadHealthAsked() && !askForBackground)
     ) {
       return;
     }
     try {
-      const result = await requestHealthPermissions();
-      rememberHealthAsked();
-      if (!result.granted) {
+      if (!(await askHealthPermissions(askForBackground))) {
         return;
       }
       const auth = useAuthStore();
@@ -180,24 +180,21 @@ export const useDashboardStore = defineStore('dashboard', () => {
       await mergeHealth(user.id);
       paintFromCache();
     } catch {
-      rememberHealthAsked();
+      // A failed request can be retried on the next launch.
     }
   }
 
   async function connectHealth(): Promise<void> {
     try {
-      const result = await requestHealthPermissions();
-      rememberHealthAsked();
-      if (!result.granted) {
+      if (!(await askHealthPermissions(true))) {
         healthError.value = 'health-denied';
         healthErrorDetail.value = null;
         return;
       }
       healthError.value = null;
       healthErrorDetail.value = null;
-      healthStatus.value = await getHealthAvailability();
+      await refreshHealthAccess();
     } catch (cause) {
-      rememberHealthAsked();
       healthError.value = 'health-sync-failed';
       healthErrorDetail.value = cause instanceof Error ? cause.message : null;
     }
@@ -213,9 +210,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     healthError.value = null;
     healthErrorDetail.value = null;
     try {
-      const permission = await requestHealthPermissions();
-      rememberHealthAsked();
-      if (!permission.granted) {
+      if (!(await askHealthPermissions(false))) {
         healthError.value = 'health-denied';
         healthErrorDetail.value = null;
         return;
@@ -227,7 +222,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
         await refresh();
       }
     } catch (cause) {
-      rememberHealthAsked();
       healthError.value = 'health-sync-failed';
       healthErrorDetail.value = cause instanceof Error ? cause.message : null;
     } finally {
@@ -254,9 +248,20 @@ export const useDashboardStore = defineStore('dashboard', () => {
     paintFromCache();
   }
 
-  function rememberHealthAsked(): void {
+  async function askHealthPermissions(
+    includeBackground: boolean,
+  ): Promise<boolean> {
+    const result = await requestHealthPermissions(includeBackground);
     saveHealthAsked();
-    saveHealthBackgroundAsked();
+    if (
+      includeBackground &&
+      result.backgroundAccess &&
+      result.backgroundAccess !== 'unavailable'
+    ) {
+      saveHealthBackgroundAsked();
+    }
+    healthBackgroundAccess.value = result.backgroundAccess;
+    return result.granted;
   }
 
   function rememberHealthSync(userId: string): void {
@@ -323,11 +328,13 @@ export const useDashboardStore = defineStore('dashboard', () => {
     error,
     errorDetail,
     healthStatus,
+    healthBackgroundAccess,
     healthError,
     healthErrorDetail,
     lastHealthSyncAt,
     syncing,
     paintFromCache,
+    refreshHealthAccess,
     applySyncEvent,
     refresh,
     markToday,

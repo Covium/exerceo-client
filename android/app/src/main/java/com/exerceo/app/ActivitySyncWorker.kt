@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -18,58 +19,74 @@ class ActivitySyncWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val token = SessionStore.token(applicationContext) ?: return Result.success()
-        val apiBase = SessionStore.apiBase(applicationContext) ?: return Result.success()
-        if (HealthConnectClient.getSdkStatus(applicationContext) != HealthConnectClient.SDK_AVAILABLE) {
-            return Result.success()
-        }
-        val client = HealthConnectClient.getOrCreate(applicationContext)
-        val manager = HealthConnectManager(client)
-        if (!manager.hasPermissions() || !manager.canReadInBackground()) {
-            return Result.success()
-        }
+        Log.i("Exerceo", "[FIX] Background activity sync started (attempt ${runAttemptCount + 1})")
+        val token = SessionStore.token(applicationContext) ?: return skip("missing session token")
+        val apiBase = SessionStore.apiBase(applicationContext) ?: return skip("missing API base")
 
         val days = try {
+            if (HealthConnectClient.getSdkStatus(applicationContext) != HealthConnectClient.SDK_AVAILABLE) {
+                return skip("Health Connect unavailable")
+            }
+            val manager = HealthConnectManager(HealthConnectClient.getOrCreate(applicationContext))
+            val granted = manager.grantedPermissions()
+            if (!granted.containsAll(manager.dataPermissions)) {
+                return skip("missing health data permissions")
+            }
+            when (manager.backgroundReadAccess(granted)) {
+                BackgroundReadAccess.UNAVAILABLE -> return skip("background reads unsupported")
+                BackgroundReadAccess.NOT_GRANTED -> return skip("background read permission missing")
+                BackgroundReadAccess.GRANTED -> Unit
+            }
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
             val startIso = today.minusDays(6).atStartOfDay(zone).toInstant().toString()
             val endIso = today.atTime(23, 59, 59, 999_000_000).atZone(zone).toInstant().toString()
             manager.readRange(startIso, endIso)
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: SecurityException) {
-            Log.w("Exerceo", "Background Health Connect read denied", error)
+            Log.w("Exerceo", "[FIX] Background Health Connect read denied", error)
             return Result.success()
         } catch (error: Exception) {
-            Log.e("Exerceo", "Background Health Connect read failed", error)
+            Log.e("Exerceo", "[FIX] Background Health Connect read failed", error)
             return Result.retry()
         }
 
         if (days.length() == 0) {
-            return Result.success()
+            return skip("no health data returned")
         }
 
         val code = try {
             putSync(apiBase, token, daysToSyncBody(days).toString())
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: IOException) {
-            Log.w("Exerceo", "Background activity sync network error", error)
+            Log.w("Exerceo", "[FIX] Background activity sync network error", error)
             return Result.retry()
         } catch (error: Exception) {
-            Log.e("Exerceo", "Background activity sync failed", error)
+            Log.e("Exerceo", "[FIX] Background activity sync failed", error)
             return Result.retry()
         }
 
+        if (code in 200..299) {
+            Log.i("Exerceo", "[FIX] Background activity sync completed (HTTP $code)")
+            return Result.success()
+        }
+        Log.w("Exerceo", "[FIX] Background activity sync rejected (HTTP $code)")
         return when (code) {
-            in 200..299 -> Result.success()
             401 -> {
                 SessionStore.clear(applicationContext)
                 ActivitySyncScheduler.cancel(applicationContext)
                 Result.success()
             }
             in 500..599 -> Result.retry()
-            else -> {
-                Log.w("Exerceo", "Background activity sync HTTP $code")
-                Result.success()
-            }
+            else -> Result.success()
         }
+    }
+
+    private fun skip(reason: String): Result {
+        Log.i("Exerceo", "[FIX] Background activity sync skipped ($reason)")
+        return Result.success()
     }
 
     private fun putSync(apiBase: String, token: String, body: String): Int {

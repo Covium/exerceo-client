@@ -34,6 +34,15 @@
       </p>
       <p class="text-vanilla-100 mt-3 text-sm">{{ healthLabel }}</p>
       <p
+        v-if="
+          dashboard.healthStatus === 'available' &&
+          dashboard.healthBackgroundAccess
+        "
+        class="text-vanilla-100 mt-2 text-sm"
+      >
+        {{ $t(`health-background-${dashboard.healthBackgroundAccess}`) }}
+      </p>
+      <p
         v-if="dashboard.healthStatus !== 'unavailable'"
         class="text-vanilla-100 mt-2 text-sm"
       >
@@ -73,6 +82,18 @@
         >
           {{ $t('health-permission') }}
         </UiButton>
+        <UiButton
+          v-if="
+            dashboard.healthStatus === 'available' &&
+            dashboard.healthBackgroundAccess === 'not-granted'
+          "
+          variant="outline"
+          size="sm"
+          :disabled="dashboard.syncing"
+          @click="dashboard.connectHealth()"
+        >
+          {{ $t('health-background-permission') }}
+        </UiButton>
       </div>
     </UiPanel>
     <button
@@ -86,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useFluent } from 'fluent-vue';
 import LatinTerm from '@/components/LatinTerm.vue';
@@ -154,7 +175,22 @@ function signOut(): void {
   void router.push({ name: 'enter' });
 }
 
+function refreshHealthAccessWhenVisible(): void {
+  if (document.visibilityState === 'visible') {
+    void dashboard.refreshHealthAccess();
+  }
+}
+
 onMounted(() => {
   dashboard.paintFromCache();
+  refreshHealthAccessWhenVisible();
+  document.addEventListener('visibilitychange', refreshHealthAccessWhenVisible);
+});
+
+onUnmounted(() => {
+  document.removeEventListener(
+    'visibilitychange',
+    refreshHealthAccessWhenVisible,
+  );
 });
 </script>

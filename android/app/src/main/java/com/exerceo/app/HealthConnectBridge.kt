@@ -17,7 +17,9 @@ class HealthConnectBridge(
                 val args = if (argsJson.isBlank()) JSONObject() else JSONObject(argsJson)
                 val payload = when (method) {
                     "getAvailability" -> activity.availabilityJson()
-                    "requestPermissions" -> activity.requestHealthPermissions()
+                    "requestPermissions" -> activity.requestHealthPermissions(
+                        args.optBoolean("includeBackground", true),
+                    )
                     "readRange" -> activity.readHealthRange(
                         args.getString("startIso"),
                         args.getString("endIso"),

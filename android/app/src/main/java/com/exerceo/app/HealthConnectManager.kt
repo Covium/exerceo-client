@@ -20,6 +20,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeParseException
 import kotlin.math.roundToInt
 
+enum class BackgroundReadAccess(val value: String) {
+    UNAVAILABLE("unavailable"),
+    NOT_GRANTED("not-granted"),
+    GRANTED("granted"),
+}
+
 class HealthConnectManager(private val client: HealthConnectClient) {
     val dataPermissions: Set<String> = setOf(
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
@@ -29,33 +35,27 @@ class HealthConnectManager(private val client: HealthConnectClient) {
         HealthPermission.getReadPermission(BodyFatRecord::class),
     )
 
-    val permissions: Set<String>
-        get() = dataPermissions + backgroundReadPermission()
-
-    suspend fun hasPermissions(): Boolean {
-        return client.permissionController.getGrantedPermissions().containsAll(dataPermissions)
+    suspend fun grantedPermissions(): Set<String> {
+        return client.permissionController.getGrantedPermissions()
     }
 
-    suspend fun hasRequestedPermissions(): Boolean {
-        return client.permissionController.getGrantedPermissions().containsAll(permissions)
-    }
-
-    suspend fun canReadInBackground(): Boolean {
-        val extra = backgroundReadPermission()
-        if (extra.isEmpty()) {
-            return true
-        }
-        return client.permissionController.getGrantedPermissions().containsAll(extra)
-    }
-
-    private fun backgroundReadPermission(): Set<String> {
-        val available = client.features.getFeatureStatus(
+    fun backgroundReadAccess(granted: Set<String>): BackgroundReadAccess {
+        val supported = client.features.getFeatureStatus(
             HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND,
         ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
-        if (!available) {
-            return emptySet()
+        return when {
+            !supported -> BackgroundReadAccess.UNAVAILABLE
+            HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted -> BackgroundReadAccess.GRANTED
+            else -> BackgroundReadAccess.NOT_GRANTED
         }
-        return setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+    }
+
+    fun missingPermissions(granted: Set<String>, includeBackground: Boolean): Set<String> {
+        val missing = dataPermissions - granted
+        if (includeBackground && backgroundReadAccess(granted) == BackgroundReadAccess.NOT_GRANTED) {
+            return missing + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+        }
+        return missing
     }
 
     suspend fun readRange(startIso: String, endIso: String): JSONArray {

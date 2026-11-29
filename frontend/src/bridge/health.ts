@@ -1,4 +1,15 @@
 export type HealthAvailability = 'available' | 'unavailable' | 'install';
+export type BackgroundReadAccess = 'unavailable' | 'not-granted' | 'granted';
+
+type HealthAvailabilityResult = {
+  status: HealthAvailability;
+  backgroundAccess?: BackgroundReadAccess;
+};
+
+type HealthPermissionResult = {
+  granted: boolean;
+  backgroundAccess?: BackgroundReadAccess;
+};
 
 export type HealthSession = {
   externalId: string;
@@ -71,22 +82,21 @@ export function isHealthBridgeAvailable(): boolean {
   return Boolean(window.ExerceoNative);
 }
 
-export async function getHealthAvailability(): Promise<HealthAvailability> {
+export async function getHealthAvailability(): Promise<HealthAvailabilityResult> {
   if (!isHealthBridgeAvailable()) {
-    return 'unavailable';
+    return { status: 'unavailable' };
   }
   try {
-    const result = await nativeCall<{ status: HealthAvailability }>(
-      'getAvailability',
-    );
-    return result.status;
+    return await nativeCall<HealthAvailabilityResult>('getAvailability');
   } catch {
-    return 'unavailable';
+    return { status: 'unavailable' };
   }
 }
 
-export function requestHealthPermissions(): Promise<{ granted: boolean }> {
-  return nativeCall('requestPermissions');
+export function requestHealthPermissions(
+  includeBackground: boolean,
+): Promise<HealthPermissionResult> {
+  return nativeCall('requestPermissions', { includeBackground });
 }
 
 export function readHealthRange(
