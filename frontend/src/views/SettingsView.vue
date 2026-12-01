@@ -1,5 +1,5 @@
 <template>
-  <div class="max-w-xl space-y-6">
+  <div class="space-y-6">
     <h1 class="font-display text-gold-400 tracking-display-wide text-3xl">
       <LatinTerm id="configuratio" />
     </h1>

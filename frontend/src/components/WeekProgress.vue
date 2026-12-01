@@ -9,7 +9,7 @@
       </div>
       <p class="text-vanilla-100">{{ Math.round(ratio * 100) }}%</p>
     </div>
-    <div class="bg-ebony-700/50 mt-4 h-3">
+    <div class="bg-ebony-700/50 mt-2 h-3">
       <div
         class="from-gold-600 to-gold-500 h-full bg-gradient-to-r transition-all duration-500"
         :class="{ 'shadow-[0_0_3px_1px_var(--color-gold-500)]': ratio > 0 }"
