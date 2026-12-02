@@ -15,51 +15,66 @@
         alt=""
         class="absolute top-1/2 left-0 w-full -translate-y-1/2 opacity-25"
       />
-      <img
-        ref="starGlow"
-        :src="exerceoMark"
-        alt=""
-        class="workout-star-glow absolute top-1/2 left-0 w-full -translate-y-1/2"
-      />
       <svg
-        v-if="spell === null || arcInFlight"
-        viewBox="0 0 100 100"
-        class="absolute inset-0 size-full overflow-visible motion-reduce:hidden"
+        ref="starGlow"
+        :viewBox="starViewBox"
+        class="workout-star-light workout-star-glow"
       >
-        <defs>
-          <linearGradient
-            :id="trailGradientId"
-            gradientUnits="userSpaceOnUse"
-            x1="100"
-            y1="50"
-            x2="79"
-            y2="10"
-          >
-            <stop offset="0" stop-color="var(--color-gold-50)" />
-            <stop offset="0.24" stop-color="var(--color-gold-200)" />
-            <stop
-              offset="0.65"
-              stop-color="var(--color-gold-400)"
-              stop-opacity="0.7"
-            />
-            <stop
-              offset="1"
-              stop-color="var(--color-gold-500)"
-              stop-opacity="0"
-            />
-          </linearGradient>
-        </defs>
-        <g ref="orbit" class="workout-orbit">
-          <path
-            ref="trail"
-            class="workout-trail"
-            d="M 100 50 A 50 50 0 1 0 0 50 A 50 50 0 1 0 100 50"
-            fill="none"
-            :stroke="`url(#${trailGradientId})`"
-            stroke-linecap="round"
-          />
-        </g>
+        <image :href="exerceoMark" width="400" height="464" />
       </svg>
+      <svg
+        v-if="flaring"
+        ref="starFlare"
+        :viewBox="starViewBox"
+        class="workout-star-light workout-star-flare motion-reduce:hidden"
+      >
+        <image :href="exerceoMark" width="400" height="464" />
+      </svg>
+      <span
+        v-if="spell === null || arcInFlight"
+        class="absolute -inset-2 overflow-hidden motion-reduce:hidden"
+      >
+        <span ref="orbit" class="workout-orbit absolute inset-2">
+          <span ref="trail" class="workout-trail absolute inset-0">
+            <span class="workout-trail-window">
+              <span ref="sweep" class="workout-trail-sweep">
+                <svg viewBox="75 5 30 50" class="workout-arc">
+                  <defs>
+                    <linearGradient
+                      :id="trailGradientId"
+                      gradientUnits="userSpaceOnUse"
+                      x1="100"
+                      y1="50"
+                      x2="79"
+                      y2="10"
+                    >
+                      <stop offset="0" stop-color="var(--color-gold-50)" />
+                      <stop offset="0.24" stop-color="var(--color-gold-200)" />
+                      <stop
+                        offset="0.65"
+                        stop-color="var(--color-gold-400)"
+                        stop-opacity="0.7"
+                      />
+                      <stop
+                        offset="1"
+                        stop-color="var(--color-gold-500)"
+                        stop-opacity="0"
+                      />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M 100 50 A 50 50 0 0 0 79.389 9.549"
+                    fill="none"
+                    :stroke="'url(#' + trailGradientId + ')'"
+                    stroke-width="0.9"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </span>
+            </span>
+          </span>
+        </span>
+      </span>
     </span>
     <span
       aria-hidden="true"
@@ -107,24 +122,38 @@ const emit = defineEmits<{
 
 const { $t, $ta } = useFluent();
 const trailGradientId = useId();
+const starViewBox = '247.664 0 142.352 142.352';
 const messageId = computed(() => props.spell ?? 'exerceo-button');
 const label = computed(() => $t(messageId.value));
 const hint = computed(() => $ta(messageId.value).hint);
 
-const orbit = useTemplateRef<SVGGElement>('orbit');
-const trail = useTemplateRef<SVGPathElement>('trail');
-const starGlow = useTemplateRef<HTMLImageElement>('starGlow');
+const orbit = useTemplateRef<HTMLSpanElement>('orbit');
+const trail = useTemplateRef<HTMLSpanElement>('trail');
+const sweep = useTemplateRef<HTMLSpanElement>('sweep');
+const starGlow = useTemplateRef<SVGSVGElement>('starGlow');
+const starFlare = useTemplateRef<SVGSVGElement>('starFlare');
 const marking = ref(false);
 const arcInFlight = ref(false);
+const flaring = ref(false);
 let completionAnimations: Animation[] = [];
+
+function rotationAngle(transform: string) {
+  if (transform === 'none') {
+    return 0;
+  }
+  const matrix = new DOMMatrixReadOnly(transform);
+  return (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI;
+}
 
 function captureCompletion() {
   const wheel = orbit.value;
-  const dash = trail.value;
+  const alignment = trail.value;
+  const reveal = sweep.value;
   const star = starGlow.value;
   if (
     !wheel ||
-    !dash ||
+    !alignment ||
+    !reveal ||
     !star ||
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   ) {
@@ -132,18 +161,17 @@ function captureCompletion() {
   }
 
   const wheelStyle = getComputedStyle(wheel);
-  const dashStyle = getComputedStyle(dash);
+  const trailStyle = getComputedStyle(alignment);
   const starStyle = getComputedStyle(star);
   const starAngle = Number.parseFloat(
     wheelStyle.getPropertyValue('--star-angle'),
   );
-  let angle = starAngle;
-  if (wheelStyle.transform !== 'none') {
-    const matrix = new DOMMatrixReadOnly(wheelStyle.transform);
-    angle = (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI;
-  }
+  const angle =
+    wheelStyle.transform === 'none'
+      ? starAngle
+      : rotationAngle(wheelStyle.transform);
   const remaining = (starAngle - angle + 360) % 360;
-  const arcOpacity = Number(dashStyle.opacity);
+  const arcOpacity = Number(trailStyle.opacity);
   const travel =
     arcOpacity > 0.02 && remaining > 0.5
       ? Math.round(180 + (680 * remaining) / 360)
@@ -151,13 +179,14 @@ function captureCompletion() {
 
   return {
     wheel,
-    dash,
+    alignment,
+    reveal,
     star,
     angle,
     remaining,
     travel,
     arcOpacity,
-    dashArray: dashStyle.strokeDasharray,
+    sweepAngle: rotationAngle(getComputedStyle(reveal).transform),
     starOpacity: Number(starStyle.opacity),
     settledOpacity: Number(
       starStyle.getPropertyValue('--workout-star-opacity'),
@@ -172,10 +201,12 @@ function finishCompletion() {
   }
   completionAnimations = [];
   arcInFlight.value = false;
+  flaring.value = false;
 }
 
 function playCompletion(
   start: NonNullable<ReturnType<typeof captureCompletion>>,
+  flare: SVGSVGElement,
 ) {
   if (start.travel > 0) {
     const options = {
@@ -192,42 +223,52 @@ function playCompletion(
       },
       options,
     );
-    const taper = start.dash.animate(
+    const align = start.alignment.animate(
       {
-        strokeDasharray: [start.dashArray, '0 315'],
+        transform: [`rotate(${-start.sweepAngle}deg)`, 'rotate(0deg)'],
         opacity: [start.arcOpacity, 0],
       },
+      options,
+    );
+    const retract = start.reveal.animate(
+      { transform: [`rotate(${start.sweepAngle}deg)`, 'rotate(0deg)'] },
       options,
     );
     turn.onfinish = () => {
       arcInFlight.value = false;
     };
-    completionAnimations.push(turn, taper);
+    completionAnimations.push(turn, align, retract);
   }
 
   const duration = start.travel + 850;
-  const normal = 'brightness(1)';
-  const bright = 'brightness(2) drop-shadow(0 0 9px var(--color-gold-200))';
-  const initialGlow = { opacity: start.starOpacity, filter: normal };
-  const flare = { opacity: start.settledOpacity, filter: bright };
-  const flash = start.star.animate(
+  const arrival = start.travel / duration;
+  const peak = (start.travel + 100) / duration;
+  const options = { duration, fill: 'forwards' } as const;
+  const settle = start.star.animate(
     [
-      { ...initialGlow, offset: 0 },
-      ...(start.travel
-        ? [{ ...initialGlow, offset: start.travel / duration }]
-        : []),
-      { ...flare, offset: (start.travel + 100) / duration },
+      { opacity: start.starOpacity, offset: 0 },
+      ...(arrival ? [{ opacity: start.starOpacity, offset: arrival }] : []),
+      { opacity: start.settledOpacity, offset: peak },
+      { opacity: start.settledOpacity, offset: 1 },
+    ],
+    options,
+  );
+  const flash = flare.animate(
+    [
+      { opacity: 0, offset: 0 },
+      ...(arrival ? [{ opacity: 0, offset: arrival }] : []),
+      { opacity: start.settledOpacity, offset: peak },
       {
-        ...flare,
+        opacity: start.settledOpacity,
         offset: (start.travel + 255) / duration,
         easing: 'ease-in-out',
       },
-      { opacity: start.settledOpacity, filter: normal, offset: 1 },
+      { opacity: 0, offset: 1 },
     ],
-    { duration, fill: 'forwards' },
+    options,
   );
   flash.onfinish = finishCompletion;
-  completionAnimations.push(flash);
+  completionAnimations.push(settle, flash);
 }
 
 async function cast() {
@@ -238,14 +279,15 @@ async function cast() {
   const start = captureCompletion();
   marking.value = true;
   arcInFlight.value = start !== null && start.travel > 0;
+  flaring.value = start !== null;
   emit('cast');
   await nextTick();
   marking.value = false;
 
-  if (start && props.spell !== null && starGlow.value === start.star) {
-    playCompletion(start);
+  if (start && props.spell !== null && starFlare.value) {
+    playCompletion(start, starFlare.value);
   } else {
-    arcInFlight.value = false;
+    finishCompletion();
   }
 }
 
@@ -272,23 +314,60 @@ onBeforeUnmount(finishCompletion);
 
 .workout-orbit {
   transform-origin: center;
+  will-change: transform;
 }
 
-.workout-trail {
-  stroke-width: 0.9;
-  stroke-dasharray: 0 315;
-  opacity: 0;
+.workout-arc {
+  /* Match the SVG view box to the area occupied by the longest arc. */
+  position: absolute;
+  top: 5%;
+  left: 75%;
+  width: 30%;
+  height: 50%;
+  overflow: visible;
   filter: drop-shadow(0 0 4px var(--color-gold-300));
 }
 
-.workout-star-glow {
-  /* Brighten only the star in the source artwork. */
+.workout-trail {
+  --sweep-direction: -1;
   opacity: 0;
-  mask-image: radial-gradient(
-    circle closest-side at 79.71% 15.34%,
-    black 45%,
-    transparent 100%
-  );
+  will-change: transform, opacity;
+}
+
+.workout-trail-window {
+  /* The fixed window reveals the arc without changing the SVG stroke. */
+  position: absolute;
+  inset: 50% -5% -5% 50%;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, black 5px);
+}
+
+.workout-trail-sweep {
+  --sweep-direction: 1;
+  position: absolute;
+  /* The window spans 55% of the orbit, so restore the full size and center. */
+  top: calc(-50% / 0.55);
+  left: calc(-50% / 0.55);
+  width: calc(100% / 0.55);
+  height: calc(100% / 0.55);
+  will-change: transform;
+}
+
+.workout-star-light {
+  /* The cropped view box aligns this small layer with the star in the artwork. */
+  position: absolute;
+  top: -8%;
+  left: 61.916%;
+  width: 35.588%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  opacity: 0;
+  mask-image: radial-gradient(circle closest-side, black 45%, transparent 100%);
+}
+
+.workout-star-flare {
+  filter: brightness(2) drop-shadow(0 0 9px var(--color-gold-200));
+  will-change: opacity;
 }
 
 .workout-button:disabled {
@@ -345,10 +424,18 @@ onBeforeUnmount(finishCompletion);
   }
 
   .workout-button:enabled .workout-trail {
-    animation: workout-trail var(--workout-loop-duration) ease-in-out infinite;
+    animation:
+      workout-trail-reveal var(--workout-loop-duration) ease-in-out infinite,
+      workout-trail-opacity var(--workout-loop-duration) ease-in-out infinite;
+  }
+
+  .workout-button:enabled .workout-trail-sweep {
+    animation: workout-trail-reveal var(--workout-loop-duration) ease-in-out
+      infinite;
   }
 
   .workout-button:enabled .workout-star-glow {
+    will-change: opacity;
     animation: workout-star-glow var(--workout-loop-duration) ease-in-out
       infinite;
   }
@@ -371,23 +458,30 @@ onBeforeUnmount(finishCompletion);
   }
 }
 
-@keyframes workout-trail {
-  /* The gap exceeds the path circumference. Hide the round cap at rest. */
+@keyframes workout-trail-reveal {
   from,
   20%,
   86%,
   to {
-    stroke-dasharray: 0 315;
+    transform: rotate(0deg);
+  }
+
+  53% {
+    transform: rotate(calc(54deg * var(--sweep-direction)));
+  }
+}
+
+@keyframes workout-trail-opacity {
+  from,
+  20%,
+  86%,
+  to {
     opacity: 0;
   }
 
   21.5%,
   84.5% {
     opacity: 1;
-  }
-
-  53% {
-    stroke-dasharray: 47.1 315;
   }
 }
 
