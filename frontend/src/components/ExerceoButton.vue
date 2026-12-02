@@ -441,7 +441,8 @@ onBeforeUnmount(finishCompletion);
   }
 
   .workout-button:enabled .workout-text-reflection::after {
-    animation: workout-text-ripple 4.5s ease-in-out infinite alternate;
+    /* The highlights move a fraction of a pixel per step. */
+    animation: workout-text-ripple 4.5s steps(80) infinite alternate;
   }
 }
 
