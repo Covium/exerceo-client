@@ -1,6 +1,8 @@
 package com.exerceo.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.work.CoroutineWorker
@@ -24,6 +26,12 @@ class ActivitySyncWorker(
         val apiBase = SessionStore.apiBase(applicationContext) ?: return skip("missing API base")
 
         val days = try {
+            val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
+            val network = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            if (network?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true) {
+                Log.i("Exerceo", "[FIX] Background activity sync will retry (no internet-capable network)")
+                return Result.retry()
+            }
             if (HealthConnectClient.getSdkStatus(applicationContext) != HealthConnectClient.SDK_AVAILABLE) {
                 return skip("Health Connect unavailable")
             }
